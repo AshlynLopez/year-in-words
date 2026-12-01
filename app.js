@@ -11,7 +11,7 @@ const $=id=>document.getElementById(id);
 const newEntry=(indent=false,alignment='left')=>({html:'',title:'',showTitle:true,bodyAlignment:['left','center','right'].includes(alignment)?alignment:'left',firstLineIndent:!!indent});
 function initialState(){return {version:1,defaultFirstLineIndent:false,defaultBodyAlignment:'left',mode:'monthly',year:new Date().getFullYear(),author:'',title:'文手年终总结',subtitle:'',theme:'notes',...PALETTES[0],font:'serif',fontSize:24,lineHeight:1.9,alignment:'alternate',separator:'notes',showTitles:true,texture:true,hideEmpty:false,preset:'seasons',keywordLayout:'grid',keywords:['春','夏','秋','冬'],monthly:Array.from({length:12},()=>[newEntry()]),keywordEntries:Array.from({length:4},()=>[newEntry()]),quality:1};}
 function sanitize(html){const doc=new DOMParser().parseFromString(String(html),'text/html');const out=document.createElement('div');function walk(n,parent){if(n.nodeType===3){parent.append(document.createTextNode(n.textContent));return;}if(n.nodeType!==1)return;if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','IMG'].includes(n.tagName))return;const tags={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',BR:'br',P:'div',DIV:'div'};const tag=tags[n.tagName];let dest=parent;if(tag){dest=document.createElement(tag);parent.append(dest);}for(const child of n.childNodes)walk(child,dest);}for(const n of doc.body.childNodes)walk(n,out);return out.innerHTML;}
-function normalize(raw){if(!raw||raw.version!==1)throw Error('不支持的备份格式');const s=initialState();if(typeof raw.firstLineIndent!=='boolean')s.firstLineIndent=raw.theme==='book';for(const k of ['author','title','subtitle'])if(typeof raw[k]==='string')s[k]=raw[k].slice(0,k==='subtitle'?240:60);for(const [k,allowed] of Object.entries({mode:['monthly','keywords'],keywordLayout:['grid','column'],theme:['notes','classic','book'],font:Object.keys(FONTS),alignment:['left','right','center','alternate'],bodyAlignment:['left','center','right'],defaultBodyAlignment:['left','center','right'],separator:['notes','dashed','solid'],preset:[...Object.keys(PRESETS),'custom']}))if(allowed.includes(raw[k]))s[k]=raw[k];for(const k of ['accent','paper','ink'])if(/^#[0-9a-f]{6}$/i.test(raw[k]))s[k]=raw[k];for(const k of ['showTitles','texture','hideEmpty','firstLineIndent','defaultFirstLineIndent'])if(typeof raw[k]==='boolean')s[k]=raw[k];for(const [k,min,max] of [['year',1900,9999],['fontSize',18,34],['lineHeight',1.4,2.4],['quality',1,2]])if(Number.isFinite(+raw[k]))s[k]=Math.max(min,Math.min(max,+raw[k]));if(Array.isArray(raw.keywords)&&raw.keywords.length>=4&&raw.keywords.length<=24&&raw.keywords.length%2===0)s.keywords=raw.keywords.map(x=>String(x).slice(0,12));for(const [key,len] of [['monthly',12],['keywordEntries',s.keywords.length]])if(Array.isArray(raw[key])&&raw[key].length===len)s[key]=raw[key].map(entries=>Array.isArray(entries)&&entries.length?entries.slice(0,40).map(e=>({html:sanitize(String(e.html||'').slice(0,100000)),title:String(e.title||'').slice(0,100),showTitle:e.showTitle!==false,bodyAlignment:['left','center','right'].includes(e.bodyAlignment)?e.bodyAlignment:(s.bodyAlignment||'left'),firstLineIndent:typeof e.firstLineIndent==='boolean'?e.firstLineIndent:!!s.firstLineIndent})):[newEntry(s.defaultFirstLineIndent,s.defaultBodyAlignment)]);while(s.keywordEntries.length<s.keywords.length)s.keywordEntries.push([newEntry(s.defaultFirstLineIndent,s.defaultBodyAlignment)]);delete s.bodyAlignment;delete s.firstLineIndent;return s;}
+function normalize(raw){if(!raw||raw.version!==1)throw Error('不支持的备份格式');const s=initialState();if(typeof raw.firstLineIndent!=='boolean')s.firstLineIndent=raw.theme==='book';for(const k of ['author','title','subtitle'])if(typeof raw[k]==='string')s[k]=raw[k].slice(0,k==='subtitle'?240:60);for(const [k,allowed] of Object.entries({mode:['monthly','keywords'],keywordLayout:['grid','column'],theme:['notes','classic','book'],font:Object.keys(FONTS),alignment:['left','right','center','alternate'],bodyAlignment:['left','center','right'],defaultBodyAlignment:['left','center','right'],separator:['notes','dashed','solid'],preset:[...Object.keys(PRESETS),'custom']}))if(allowed.includes(raw[k]))s[k]=raw[k];for(const k of ['accent','paper','ink'])if(/^#[0-9a-f]{6}$/i.test(raw[k]))s[k]=raw[k];for(const k of ['showTitles','texture','hideEmpty','firstLineIndent','defaultFirstLineIndent'])if(typeof raw[k]==='boolean')s[k]=raw[k];for(const [k,min,max] of [['year',1900,9999],['fontSize',18,34],['lineHeight',1.4,2.4],['quality',1,2]])if(Number.isFinite(+raw[k]))s[k]=Math.max(min,Math.min(max,+raw[k]));if(Array.isArray(raw.keywords)&&raw.keywords.length>=4&&raw.keywords.length<=24&&raw.keywords.length%2===0)s.keywords=raw.keywords.map(x=>String(x).slice(0,12));for(const [key,len] of [['monthly',12],['keywordEntries',s.keywords.length]])if(Array.isArray(raw[key])&&raw[key].length===len)s[key]=raw[key].map(entries=>Array.isArray(entries)&&entries.length?entries.slice(0,40).map(e=>({html:sanitize(String(e.html||'').slice(0,100000)),title:String(e.title||'').slice(0,100),showTitle:e.showTitle!==false,bodyAlignment:['left','center','right'].includes(e.bodyAlignment)?e.bodyAlignment:(s.bodyAlignment||'left'),firstLineIndent:typeof e.firstLineIndent==='boolean'?e.firstLineIndent:!!s.firstLineIndent})):[newEntry(s.defaultFirstLineIndent,s.defaultBodyAlignment)]);while(s.keywordEntries.length<s.keywords.length)s.keywordEntries.push([newEntry(s.defaultFirstLineIndent,s.defaultBodyAlignment)]);for(const entries of [...s.monthly,...s.keywordEntries])for(const entry of entries){if(['left','center','right'].includes(raw.defaultBodyAlignment))entry.bodyAlignment=s.defaultBodyAlignment;if(typeof raw.defaultFirstLineIndent==='boolean')entry.firstLineIndent=s.defaultFirstLineIndent;}delete s.bodyAlignment;delete s.firstLineIndent;return s;}
 let state=initialState(),activeSection=0,saveTimer,drawTimer,toastTimer,commands=[],pageHeight=0,exportURLs=[],fontLoaded=false;
 try{const saved=localStorage.getItem(KEY);if(saved)state=normalize(JSON.parse(saved));}catch{setTimeout(()=>toast('无法读取本地草稿，建议使用备份文件恢复。'),400);}
 if(state.title==='我的年度文字选集')state.title='文手年终总结';
@@ -33,7 +33,7 @@ function setIndentDefault(entry,checked){
  for(const sections of [state.monthly,state.keywordEntries]){
   for(const entries of sections){
    for(const other of entries){
-    if(!plain(other.html).trim()&&!other.title.trim())other.firstLineIndent=!!checked;
+    other.firstLineIndent=!!checked;
    }
   }
  }
@@ -45,7 +45,7 @@ function setAlignmentDefault(entry,alignment){
  for(const sections of [state.monthly,state.keywordEntries]){
   for(const entries of sections){
    for(const other of entries){
-    if(!plain(other.html).trim()&&!other.title.trim())other.bodyAlignment=alignment;
+    other.bodyAlignment=alignment;
    }
   }
  }
@@ -53,7 +53,7 @@ function setAlignmentDefault(entry,alignment){
 function entryLayoutControls(entry,index){
  const controls=document.createElement('div');
  controls.className='entry-bottom';
- const label=document.createElement('label');label.textContent='正文对齐（记住选择）';
+ const label=document.createElement('label');label.textContent='正文对齐（同步全部片段）';
  const select=document.createElement('select');select.setAttribute('aria-label','片段 '+(index+1)+' 正文对齐');
  for(const [value,name] of [['left','居左'],['center','居中'],['right','居右']]){
   const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);
@@ -65,7 +65,7 @@ function entryLayoutControls(entry,index){
  const input=document.createElement('input');input.type='checkbox';input.checked=!!entry.firstLineIndent;
  input.setAttribute('aria-label','片段 '+(index+1)+' 首行缩进两字');
  input.onchange=()=>{setIndentDefault(entry,input.checked);renderEditor();changed();};
- indentLabel.append(input,document.createTextNode('每段首行缩进两字（记住选择）'));
+ indentLabel.append(input,document.createTextNode('每段首行缩进两字（同步全部片段）'));
  controls.append(label,indentLabel);
  return controls;
 }
