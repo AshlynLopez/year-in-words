@@ -73,7 +73,52 @@ function rect(x,y,w,h,color){commands.push({kind:'rect',x,y,w,h,color});}
 function line(x,y,w,color,dashed=false){commands.push({kind:'line',x,y,w,h:1,color,dashed});}
 function text(value,x,y,size=state.fontSize,color=state.ink,opts={}){commands.push({kind:'text',value,x,y,w:W,h:size*1.5,size,color,...opts});}
 function richRuns(html){const root=document.createElement('div');root.innerHTML=sanitize(html);const runs=[];function walk(node,style){if(node.nodeType===3){runs.push({text:node.textContent,...style});return;}if(node.nodeType!==1)return;const t=node.tagName;const next={...style,bold:style.bold||t==='B',italic:style.italic||t==='I',underline:style.underline||t==='U'};if(t==='BR'){runs.push({text:'\n',...style});return;}if(t==='DIV'&&runs.length&&!runs.at(-1).text.endsWith('\n'))runs.push({text:'\n',...style});for(const child of node.childNodes)walk(child,next);if(t==='DIV'&&runs.length&&!runs.at(-1).text.endsWith('\n'))runs.push({text:'\n',...style});}for(const child of root.childNodes)walk(child,{});if(runs.length)runs.at(-1).text=runs.at(-1).text.replace(/\n$/,'');return runs;}
-function flow(runs,x,y,width,size=state.fontSize,color=state.ink,lineHeight=state.lineHeight,indent=false){let cx=x,cy=y;const lh=size*lineHeight;if(indent)cx+=size*2;for(const run of runs){measure.font=font(size,run.bold,run.italic);const tokens=run.text.match(/[A-Za-z0-9]+(?:['’][A-Za-z]+)*|\n|[^\n]/gu)||[];for(const token of tokens){if(token==='\n'){cx=x+(indent?size*2:0);cy+=lh;continue;}let parts=[token];if(measure.measureText(token).width>width)parts=Array.from(token);for(const part of parts){const tw=measure.measureText(part).width;if(cx+tw>x+width&&cx>x){cx=x;cy+=lh;}text(part,cx,cy,size,color,{bold:run.bold,italic:run.italic,underline:run.underline});cx+=tw;}}}return cy+lh;}
+// Keep closing punctuation with preceding text, and opening punctuation with following text.
+// Group across rich-text runs so formatting changes cannot introduce illegal line breaks.
+const LINE_START_FORBIDDEN=new Set(Array.from('，。！？；：、,.!?;:%％‰°）］｝〉》」』】〕〗〙〛’”…—～'));
+const LINE_END_FORBIDDEN=new Set(Array.from('（［｛〈《「『【〔〖〘〚‘“'));
+function flow(runs,x,y,width,size=state.fontSize,color=state.ink,lineHeight=state.lineHeight,indent=false){
+ const lh=size*lineHeight;
+ let cy=y,cx=x+(indent?size*2:0),paragraph=[];
+ function measured(value,style){
+  measure.font=font(size,style.bold,style.italic);
+  return {value,width:measure.measureText(value).width,style};
+ }
+ function groupsFor(parts){
+  const groups=[];
+  for(const part of parts){
+   const previous=groups[groups.length-1];
+   const last=previous?previous.parts.map(p=>p.value).join('').trimEnd().slice(-1):'';
+   const attach=previous&&(LINE_START_FORBIDDEN.has(Array.from(part.value)[0])||LINE_END_FORBIDDEN.has(last)||/^\\s+$/.test(part.value));
+   if(attach){previous.parts.push(part);previous.width+=part.width;}
+   else groups.push({parts:[part],width:part.width});
+  }
+  return groups;
+ }
+ function flush(){
+  let groups=groupsFor(paragraph);
+  // An overlong English word can break internally, while its final punctuation stays attached.
+  groups=groups.flatMap(group=>group.width>width&&group.parts.some(p=>Array.from(p.value).length>1)
+   ?groupsFor(group.parts.flatMap(p=>Array.from(p.value).map(ch=>measured(ch,p.style)))):[group]);
+  for(const group of groups){
+   if(cx+group.width>x+width&&cx>x){cx=x;cy+=lh;}
+   for(const part of group.parts){
+    text(part.value,cx,cy,size,color,{bold:part.style.bold,italic:part.style.italic,underline:part.style.underline});
+    cx+=part.width;
+   }
+  }
+  paragraph=[];
+ }
+ for(const run of runs){
+  const tokens=run.text.replace(/\\r\\n?/g,'\\n').match(/[A-Za-z0-9]+(?:['’][A-Za-z]+)*|\\n|[^\\n]/gu)||[];
+  for(const token of tokens){
+   if(token==='\\n'){flush();cx=x+(indent?size*2:0);cy+=lh;}
+   else paragraph.push(measured(token,run));
+  }
+ }
+ flush();
+ return cy+lh;
+}
 function plainFlow(value,x,y,width,size,color,opts={}){
  const first=commands.length;
  const bottom=flow([{text:value,...opts}],x,y,width,size,color,opts.lineHeight||1.7);
