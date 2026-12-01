@@ -91,14 +91,85 @@ function decoration(y){if(!state.texture)return;if(state.theme==='notes'){rect(6
 function header(){text(String(state.year||'2026'),450,55,75,state.accent,{align:'center',family:'Georgia, serif',italic:state.theme==='classic'});let y=155;measure.font=font(40);const title=state.title||'文手年终总结';if(measure.measureText(title).width<740){text(title,450,y,40,state.ink,{align:'center'});y+=65;}else{y=plainFlow(title,95,y,710,36,state.ink)+22;}if(state.subtitle){for(const paragraph of state.subtitle.split('\n')){measure.font=font(18);if(measure.measureText(paragraph).width<=700){text(paragraph,450,y,18,state.ink+'b3',{align:'center'});y+=33;}else y=plainFlow(paragraph,100,y,700,18,state.ink+'b3');}y+=15;}if(state.author){text('文 / '+state.author,450,y,16,state.accent,{align:'center'});y+=36;}decoration(y+17);return y+65;}
 function drawEntry(entry,x,y,width){const start=y;const padding=state.separator==='notes'?25:4;const bgIndex=commands.length;if(state.separator==='notes')rect(x,y,width,0,state.theme==='book'?'#ffffff18':'#ffffff88');y+=padding;const runs=richRuns(entry.html);y=flow(runs,x+padding,y,width-padding*2,state.fontSize,state.ink,state.lineHeight,state.theme==='book');if(state.showTitles&&entry.showTitle&&entry.title){y+=10;y=plainFlow('——《'+entry.title+'》',x+padding,y,width-padding*2,Math.max(14,state.fontSize-6),state.accent,{lineHeight:1.7,align:'right'});}y+=padding;if(state.separator==='notes'){commands[bgIndex].h=y-start;line(x+width-70,start,48,state.accent+'40');}return y;}
 function hasContent(e){return !!(plain(e.html).trim()||(state.showTitles&&e.showTitle&&e.title));}
-function layoutMonthly(y){state.monthly.forEach((entries,i)=>{const filled=entries.filter(hasContent);if(state.hideEmpty&&!filled.length)return;const align=state.alignment==='alternate'?(i%2?'right':'left'):state.alignment;const x=align==='right'?815:align==='center'?450:85;const label=MONTHS[i];text(String(i+1).padStart(2,'0'),x,y,15,state.accent,{align,family:'Georgia, serif'});text(label,x,y+27,32,state.ink,{align});text(EN_MONTHS[i],x,y+74,20,state.accent,{align,italic:true,family:'"Snell Roundhand", "Segoe Script", cursive'});if(state.texture&&state.theme==='notes'){const tapeX=align==='right'?725:align==='center'?405:75;rect(tapeX,y+27,95,17,state.accent+'18');}y+=116;if(filled.length){filled.forEach((entry,j)=>{y=drawEntry(entry,85,y,730);if(j<filled.length-1){if(state.separator!=='notes')line(89,y+14,722,state.accent+'60',state.separator==='dashed');y+=27;}});}else{y+=48;}y+=62;});return y;}
+function layoutMonthly(y,onlyMonth=null){state.monthly.forEach((entries,i)=>{if(onlyMonth!==null&&i!==onlyMonth)return;const filled=entries.filter(hasContent);if(state.hideEmpty&&!filled.length)return;const align=state.alignment==='alternate'?(i%2?'right':'left'):state.alignment;const x=align==='right'?815:align==='center'?450:85;const label=MONTHS[i];text(String(i+1).padStart(2,'0'),x,y,15,state.accent,{align,family:'Georgia, serif'});text(label,x,y+27,32,state.ink,{align});text(EN_MONTHS[i],x,y+74,20,state.accent,{align,italic:true,family:'"Snell Roundhand", "Segoe Script", cursive'});if(state.texture&&state.theme==='notes'){const tapeX=align==='right'?725:align==='center'?405:75;rect(tapeX,y+27,95,17,state.accent+'18');}y+=116;if(filled.length){filled.forEach((entry,j)=>{y=drawEntry(entry,85,y,730);if(j<filled.length-1){if(state.separator!=='notes')line(89,y+14,722,state.accent+'60',state.separator==='dashed');y+=27;}});}else{y+=48;}y+=62;});return y;}
 function layoutKeywords(y){const widths=353,gap=28,startX=83;for(let row=0;row<2;row++){const bottoms=[];for(let col=0;col<2;col++){const i=row*2+col,x=startX+col*(widths+gap);let cy=y;const border=commands.length;rect(x,cy,widths,0,state.theme==='notes'?'#ffffff60':state.accent+'08');cy=plainFlow(state.keywords[i]||'未命名',x+24,cy+27,widths-48,34,state.accent,{lineHeight:1.45});line(x+24,cy+12,widths-48,state.accent+'50');cy+=40;const entries=state.keywordEntries[i].filter(hasContent);if(!entries.length){cy+=40;}entries.forEach((entry,j)=>{cy=drawEntry(entry,x+16,cy,widths-32);if(j<entries.length-1){if(state.separator!=='notes')line(x+24,cy+12,widths-48,state.accent+'50',state.separator==='dashed');cy+=25;}});cy=Math.max(cy+30,y+250);commands[border].h=cy-y;bottoms.push({bottom:cy,border});}const bottom=Math.max(...bottoms.map(x=>x.bottom));bottoms.forEach(x=>commands[x.border].h=bottom-y);y=bottom+gap;}return y+30;}
 function buildLayout(){commands=[];let y=header();y=MODES[state.mode].layout(y);pageHeight=Math.ceil(y+30);return {width:W,height:pageHeight};}
 function paint(ctx,offset,height,scale=1){ctx.scale(scale,scale);ctx.fillStyle=state.paper;ctx.fillRect(0,0,W,height);ctx.translate(0,-offset);if(state.texture){ctx.save();if(state.theme==='notes'){ctx.strokeStyle=state.accent+'0d';ctx.lineWidth=.6;for(let x=0;x<W;x+=24){ctx.beginPath();ctx.moveTo(x,offset);ctx.lineTo(x,offset+height);ctx.stroke();}for(let y=Math.floor(offset/24)*24;y<offset+height;y+=24){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}}else if(state.theme==='book'){ctx.fillStyle=state.ink+'0b';// Deterministic grain; coordinates remain identical across slice boundaries.
 for(let y=Math.floor(offset/5)*5;y<offset+height;y+=5)for(let x=0;x<W;x+=7){const n=((x*173+y*37)%101)/101;ctx.fillRect(x+n*4,y+n*3,.6+n,.5+n);}ctx.save();ctx.globalAlpha=.035;ctx.fillStyle=state.ink;ctx.font=font(17);ctx.translate(W,0);ctx.scale(-1,1);for(let y=Math.floor(offset/41)*41;y<offset+height;y+=41)ctx.fillText(sectionEntries().flat().map(e=>plain(e.html)).join(' ').slice(0,45),70,y);ctx.restore();}ctx.restore();}for(const c of commands){if(c.y+c.h<offset-60||c.y>offset+height+60)continue;ctx.save();ctx.fillStyle=c.color;ctx.strokeStyle=c.color;if(c.kind==='rect')ctx.fillRect(c.x,c.y,c.w,c.h);else if(c.kind==='line'){ctx.lineWidth=1;if(c.dashed)ctx.setLineDash([5,6]);ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(c.x+c.w,c.y);ctx.stroke();}else if(c.kind==='clip'){ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(c.x,c.y,c.w,c.h,8);ctx.stroke();ctx.beginPath();ctx.roundRect(c.x+4,c.y+3,c.w-7,c.h-12,5);ctx.stroke();}else{ctx.font=font(c.size,c.bold,c.italic,c.family||FONTS[state.font]);ctx.textBaseline='top';ctx.textAlign=c.align||'left';ctx.fillText(c.value,c.x,c.y);if(c.underline){const width=ctx.measureText(c.value).width;ctx.fillRect(c.x,c.y+c.size+3,width,1);}}ctx.restore();}}
 function renderPreview(){if(state.font==='huiwen'&&!huiwenReady){if(!huiwenFailed)ensureHuiwen().then(renderPreview).catch(()=>toast('汇文明朝加载失败，请导入本地字体。'));return;}try{buildLayout();const fragment=document.createDocumentFragment();const scale=.7;for(let offset=0;offset<pageHeight;offset+=1800){const h=Math.min(1800,pageHeight-offset);const canvas=document.createElement('canvas');canvas.width=Math.round(W*scale);canvas.height=Math.round(h*scale);paint(canvas.getContext('2d'),offset,h,scale);fragment.append(canvas);}$('preview').replaceChildren(fragment);const count=sectionEntries().flat().reduce((n,e)=>n+plain(e.html).replace(/\s/g,'').length,0);$('word-count').textContent=count.toLocaleString()+' 字 · '+(state.mode==='monthly'?'十二个月':'四个关键词');$('preview').setAttribute('aria-label',`${state.year}年 ${state.title}。${sectionNames().map((label,i)=>label+'：'+sectionEntries()[i].map(e=>plain(e.html)+(e.title?'《'+e.title+'》':'')).join('；')).join('。')}`);}catch(err){toast('预览生成失败：'+err.message);}}
 function canvasBlob(canvas){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('浏览器无法生成图片，请降低清晰度。')),'image/png'));}
-async function exportImages(slices){const buttons=[...document.querySelectorAll('button,input,select,textarea')];const previousDisabled=buttons.map(b=>b.disabled);buttons.forEach(b=>b.disabled=true);const editors=[...document.querySelectorAll('[contenteditable=true]')];editors.forEach(e=>e.contentEditable='false');$('export-status').textContent='正在排版，请稍候…';exportURLs.forEach(URL.revokeObjectURL);exportURLs=[];$('downloads').replaceChildren();try{await ensureSelectedFont();clearTimeout(drawTimer);buildLayout();const scale=Number(state.quality),height=slices?1200:pageHeight;if(!slices&&(height*scale>16000||W*height*scale*scale>24000000))throw Error('内容超过安全长图尺寸，请使用 3:4 切片，或降低清晰度、隐藏空白月份。');const count=slices?Math.ceil(pageHeight/1200):1;if(count>100)throw Error('图片超过 100 张，请减少文字后重试。');for(let i=0;i<count;i++){$('export-status').textContent=`正在生成 ${i+1} / ${count}…`;await new Promise(requestAnimationFrame);const canvas=document.createElement('canvas');canvas.width=W*scale;canvas.height=height*scale;const ctx=canvas.getContext('2d');if(!ctx)throw Error('图片画布不可用，请关闭其他页面后重试');paint(ctx,i*height,height,scale);const blob=await canvasBlob(canvas);canvas.width=1;canvas.height=1;const url=URL.createObjectURL(blob);exportURLs.push(url);const name=`文手年终总结-${state.year}-${slices?String(i+1).padStart(2,'0'):'长图'}.png`;const wrap=document.createElement('div');const img=document.createElement('img');img.src=url;img.alt=name;img.loading='lazy';const a=document.createElement('a');a.href=url;a.download=name;a.textContent=`保存 ${slices?'第 '+(i+1)+' 张': '完整长图'} · ${W*scale} × ${height*scale}`;const open=document.createElement('a');open.href=url;open.target='_blank';open.rel='noopener';open.textContent='打开图片（手机可长按保存）';wrap.append(img,a,open);$('downloads').append(wrap);}$('export-status').textContent=`已生成 ${count} 张 PNG。请逐张保存；生成结果会保留到下次导出或刷新。`;}catch(err){$('export-status').textContent=err.message;}finally{buttons.forEach((b,i)=>b.disabled=previousDisabled[i]);editors.forEach(e=>e.contentEditable='true');}}
+// Export whole semantic sections instead of slicing through text at fixed pixel offsets.
+function exportPlan(byMonth){
+ const preferred=Number(state.quality);
+ buildLayout();
+ const tooLong=pageHeight*preferred>16000||W*pageHeight*preferred*preferred>24000000;
+ const automatic=!byMonth&&tooLong&&state.mode==='monthly';
+ const grouped=state.mode==='monthly'&&(byMonth||automatic);
+ const pages=[];
+ if(grouped){
+  state.monthly.forEach((entries,i)=>{
+   if(state.hideEmpty&&!entries.some(hasContent))return;
+   commands=[];
+   const height=Math.ceil(layoutMonthly(header(),i)+30);
+   pages.push({label:MONTHS[i],height,commands:[...commands]});
+  });
+ }else{
+  pages.push({label:state.mode==='keywords'?'四宫格':'长图',height:pageHeight,commands:[...commands]});
+ }
+ if(!pages.length)throw Error('没有可导出的月份，请填写内容或关闭“隐藏空白月份”。');
+ for(const page of pages){
+  page.scale=Math.min(preferred,16000/page.height,Math.sqrt(24000000/(W*page.height)));
+  page.widthPx=Math.max(1,Math.floor(W*page.scale));
+  page.scale=page.widthPx/W;
+  page.heightPx=Math.max(1,Math.ceil(page.height*page.scale));
+ }
+ return {pages,automatic,grouped};
+}
+async function exportImages(byMonth){
+ const buttons=[...document.querySelectorAll('button,input,select,textarea')];
+ const previousDisabled=buttons.map(b=>b.disabled);
+ buttons.forEach(b=>b.disabled=true);
+ const editors=[...document.querySelectorAll('[contenteditable=true]')];
+ editors.forEach(e=>e.contentEditable='false');
+ $('export-status').textContent='正在排版，请稍候…';
+ exportURLs.forEach(URL.revokeObjectURL);exportURLs=[];$('downloads').replaceChildren();
+ try{
+  await ensureSelectedFont();clearTimeout(drawTimer);
+  const plan=exportPlan(byMonth);
+  const reduced=plan.pages.some(p=>p.scale<Number(state.quality)-.001);
+  for(let i=0;i<plan.pages.length;i++){
+   const page=plan.pages[i];
+   $('export-status').textContent=`正在生成 ${page.label}（${i+1} / ${plan.pages.length}）…`;
+   await new Promise(requestAnimationFrame);
+   const canvas=document.createElement('canvas');
+   try{
+    canvas.width=page.widthPx;canvas.height=page.heightPx;
+    const ctx=canvas.getContext('2d');
+    if(!ctx)throw Error('图片画布不可用，请降低清晰度后重试。');
+    commands=page.commands;
+    paint(ctx,0,page.height,page.scale);
+    const blob=await canvasBlob(canvas);
+    const url=URL.createObjectURL(blob);exportURLs.push(url);
+    const name=`文手年终总结-${state.year}-${page.label}.png`;
+    const wrap=document.createElement('div');
+    const img=document.createElement('img');img.src=url;img.alt=name;img.loading='lazy';
+    const a=document.createElement('a');a.href=url;a.download=name;
+    a.textContent=`保存${page.label} · ${page.widthPx} × ${page.heightPx}`;
+    const open=document.createElement('a');open.href=url;open.target='_blank';open.rel='noopener';
+    open.textContent='打开图片（手机可长按保存）';
+    wrap.append(img,a,open);$('downloads').append(wrap);
+   }finally{canvas.width=1;canvas.height=1;}
+  }
+  $('export-status').textContent=(plan.automatic?'整张长图超出尺寸限制，已自动按月份分图。':'')+
+   `已生成 ${plan.pages.length} 张 PNG，内容完整保留，不按固定比例裁切。`+
+   (reduced?'部分图片过长，已等比例降低分辨率。':'')+'请逐张保存。';
+ }catch(err){$('export-status').textContent=err.message;}
+ finally{
+  buildLayout();
+  buttons.forEach((b,i)=>b.disabled=previousDisabled[i]);
+  editors.forEach(e=>e.contentEditable='true');
+ }
+}
 $('export-long').onclick=()=>exportImages(false);$('export-slices').onclick=()=>exportImages(true);
 window.addEventListener('pagehide',()=>{clearTimeout(saveTimer);save();});setupControls();renderEditor();renderPreview();
 
