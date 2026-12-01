@@ -1,6 +1,7 @@
 'use strict';
 // New modes register sections and a layout function here, without changing the editor/export pipeline.
 const MONTHS=['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'];
+let exportMonths=new Set([0,1,2,3,4,5]);
 const EN_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const PRESETS={seasons:['春','夏','秋','冬'],feelings:['喜','怒','哀','乐'],passions:['爱','恨','嗔','痴']};
 const FONTS={serif:'"Source Han Serif SC", "Noto Serif CJK SC", "SimSun", serif',song:'"SimSun", "Songti SC", serif',sans:'"SimHei", "Microsoft YaHei", sans-serif',huiwen:'"HuiwenWeb", serif',custom:'"UserFont", "SimSun", serif'};
@@ -21,7 +22,7 @@ function toast(message){$('toast').textContent=message;$('toast').classList.add(
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));$('save-status').textContent='草稿已保存';}catch{$('save-status').textContent='保存失败，请备份';toast('浏览器存储不可用或已满，请导出备份。');}}
 function changed(){clearTimeout(saveTimer);clearTimeout(drawTimer);$('save-status').textContent='正在保存…';saveTimer=setTimeout(save,350);drawTimer=setTimeout(renderPreview,180);}
 function switchTab(name){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));for(const k of ['content','appearance','output'])$(k+'-panel').hidden=k!==name;}
-function setupControls(){for(const [id,key] of Object.entries({year:'year',author:'author',title:'title',subtitle:'subtitle',preset:'preset',accent:'accent',paper:'paper',ink:'ink',font:'font','font-size':'fontSize','line-height':'lineHeight',alignment:'alignment',separator:'separator',quality:'quality'}))$(id).value=state[key];for(const [id,key] of Object.entries({'hide-empty':'hideEmpty','show-titles':'showTitles',texture:'texture'}))$(id).checked=state[key];$('font-size-value').textContent=state.fontSize+' px';$('line-height-value').textContent=state.lineHeight.toFixed(1);document.querySelectorAll('[data-theme]').forEach(b=>b.classList.toggle('active',b.dataset.theme===state.theme));$('mode-switch').replaceChildren(...Object.entries(MODES).map(([key,mode])=>{const b=document.createElement('button');b.textContent=mode.label;b.classList.toggle('active',state.mode===key);b.onclick=()=>{state.mode=key;activeSection=0;setupControls();renderEditor();changed();};return b;}));$('keyword-settings').hidden=state.mode!=='keywords';$('hide-empty').parentElement.hidden=state.mode!=='monthly';$('section-label').textContent=state.mode==='monthly'?'月份片段':'关键词片段';$('custom-keywords').replaceChildren(...state.keywords.map((word,i)=>{const input=document.createElement('input');input.value=word;input.maxLength=12;input.setAttribute('aria-label','关键词 '+(i+1));input.oninput=()=>{state.keywords[i]=input.value;state.preset='custom';$('preset').value='custom';renderPicker();$('active-label').textContent=sectionNames()[activeSection]||'未命名';changed();};return input;}));$('palettes').replaceChildren(...PALETTES.map(p=>{const b=document.createElement('button');b.title=p.name;b.setAttribute('aria-label',p.name);b.classList.toggle('active',state.accent===p.accent&&state.paper===p.paper);const dot=document.createElement('span');dot.className='swatch';dot.style.background=`linear-gradient(135deg,${p.accent} 50%,${p.paper} 50%)`;b.append(dot);b.onclick=()=>{Object.assign(state,{accent:p.accent,paper:p.paper,ink:p.ink});setupControls();changed();};return b;}));}
+function setupControls(){renderExportMonths();for(const [id,key] of Object.entries({year:'year',author:'author',title:'title',subtitle:'subtitle',preset:'preset',accent:'accent',paper:'paper',ink:'ink',font:'font','font-size':'fontSize','line-height':'lineHeight',alignment:'alignment',separator:'separator',quality:'quality'}))$(id).value=state[key];for(const [id,key] of Object.entries({'hide-empty':'hideEmpty','show-titles':'showTitles',texture:'texture'}))$(id).checked=state[key];$('font-size-value').textContent=state.fontSize+' px';$('line-height-value').textContent=state.lineHeight.toFixed(1);document.querySelectorAll('[data-theme]').forEach(b=>b.classList.toggle('active',b.dataset.theme===state.theme));$('mode-switch').replaceChildren(...Object.entries(MODES).map(([key,mode])=>{const b=document.createElement('button');b.textContent=mode.label;b.classList.toggle('active',state.mode===key);b.onclick=()=>{state.mode=key;activeSection=0;setupControls();renderEditor();changed();};return b;}));$('keyword-settings').hidden=state.mode!=='keywords';$('hide-empty').parentElement.hidden=state.mode!=='monthly';$('section-label').textContent=state.mode==='monthly'?'月份片段':'关键词片段';$('custom-keywords').replaceChildren(...state.keywords.map((word,i)=>{const input=document.createElement('input');input.value=word;input.maxLength=12;input.setAttribute('aria-label','关键词 '+(i+1));input.oninput=()=>{state.keywords[i]=input.value;state.preset='custom';$('preset').value='custom';renderPicker();$('active-label').textContent=sectionNames()[activeSection]||'未命名';changed();};return input;}));$('palettes').replaceChildren(...PALETTES.map(p=>{const b=document.createElement('button');b.title=p.name;b.setAttribute('aria-label',p.name);b.classList.toggle('active',state.accent===p.accent&&state.paper===p.paper);const dot=document.createElement('span');dot.className='swatch';dot.style.background=`linear-gradient(135deg,${p.accent} 50%,${p.paper} 50%)`;b.append(dot);b.onclick=()=>{Object.assign(state,{accent:p.accent,paper:p.paper,ink:p.ink});setupControls();changed();};return b;}));}
 const sectionNames=()=>MODES[state.mode].sections(state);
 const sectionEntries=()=>MODES[state.mode].entries(state);
 function plain(html){const el=document.createElement('div');el.innerHTML=sanitize(html);return el.textContent||'';}
@@ -91,7 +92,7 @@ function decoration(y){if(!state.texture)return;if(state.theme==='notes'){rect(6
 function header(){text(String(state.year||'2026'),450,55,75,state.accent,{align:'center',family:'Georgia, serif',italic:state.theme==='classic'});let y=155;measure.font=font(40);const title=state.title||'文手年终总结';if(measure.measureText(title).width<740){text(title,450,y,40,state.ink,{align:'center'});y+=65;}else{y=plainFlow(title,95,y,710,36,state.ink)+22;}if(state.subtitle){for(const paragraph of state.subtitle.split('\n')){measure.font=font(18);if(measure.measureText(paragraph).width<=700){text(paragraph,450,y,18,state.ink+'b3',{align:'center'});y+=33;}else y=plainFlow(paragraph,100,y,700,18,state.ink+'b3');}y+=15;}if(state.author){text('文 / '+state.author,450,y,16,state.accent,{align:'center'});y+=36;}decoration(y+17);return y+65;}
 function drawEntry(entry,x,y,width){const start=y;const padding=state.separator==='notes'?25:4;const bgIndex=commands.length;if(state.separator==='notes')rect(x,y,width,0,state.theme==='book'?'#ffffff18':'#ffffff88');y+=padding;const runs=richRuns(entry.html);y=flow(runs,x+padding,y,width-padding*2,state.fontSize,state.ink,state.lineHeight,state.theme==='book');if(state.showTitles&&entry.showTitle&&entry.title){y+=10;y=plainFlow('——《'+entry.title+'》',x+padding,y,width-padding*2,Math.max(14,state.fontSize-6),state.accent,{lineHeight:1.7,align:'right'});}y+=padding;if(state.separator==='notes'){commands[bgIndex].h=y-start;line(x+width-70,start,48,state.accent+'40');}return y;}
 function hasContent(e){return !!(plain(e.html).trim()||(state.showTitles&&e.showTitle&&e.title));}
-function layoutMonthly(y,onlyMonth=null){state.monthly.forEach((entries,i)=>{if(onlyMonth!==null&&i!==onlyMonth)return;const filled=entries.filter(hasContent);if(state.hideEmpty&&!filled.length)return;const align=state.alignment==='alternate'?(i%2?'right':'left'):state.alignment;const x=align==='right'?815:align==='center'?450:85;const label=MONTHS[i];text(String(i+1).padStart(2,'0'),x,y,15,state.accent,{align,family:'Georgia, serif'});text(label,x,y+27,32,state.ink,{align});text(EN_MONTHS[i],x,y+74,20,state.accent,{align,italic:true,family:'"Snell Roundhand", "Segoe Script", cursive'});if(state.texture&&state.theme==='notes'){const tapeX=align==='right'?725:align==='center'?405:75;rect(tapeX,y+27,95,17,state.accent+'18');}y+=116;if(filled.length){filled.forEach((entry,j)=>{y=drawEntry(entry,85,y,730);if(j<filled.length-1){if(state.separator!=='notes')line(89,y+14,722,state.accent+'60',state.separator==='dashed');y+=27;}});}else{y+=48;}y+=62;});return y;}
+function layoutMonthly(y,onlyMonth=null){state.monthly.forEach((entries,i)=>{if(onlyMonth!==null&&(Array.isArray(onlyMonth)?!onlyMonth.includes(i):i!==onlyMonth))return;const filled=entries.filter(hasContent);if(state.hideEmpty&&!filled.length)return;const align=state.alignment==='alternate'?(i%2?'right':'left'):state.alignment;const x=align==='right'?815:align==='center'?450:85;const label=MONTHS[i];text(String(i+1).padStart(2,'0'),x,y,15,state.accent,{align,family:'Georgia, serif'});text(label,x,y+27,32,state.ink,{align});text(EN_MONTHS[i],x,y+74,20,state.accent,{align,italic:true,family:'"Snell Roundhand", "Segoe Script", cursive'});if(state.texture&&state.theme==='notes'){const tapeX=align==='right'?725:align==='center'?405:75;rect(tapeX,y+27,95,17,state.accent+'18');}y+=116;if(filled.length){filled.forEach((entry,j)=>{y=drawEntry(entry,85,y,730);if(j<filled.length-1){if(state.separator!=='notes')line(89,y+14,722,state.accent+'60',state.separator==='dashed');y+=27;}});}else{y+=48;}y+=62;});return y;}
 function layoutKeywords(y){const widths=353,gap=28,startX=83;for(let row=0;row<2;row++){const bottoms=[];for(let col=0;col<2;col++){const i=row*2+col,x=startX+col*(widths+gap);let cy=y;const border=commands.length;rect(x,cy,widths,0,state.theme==='notes'?'#ffffff60':state.accent+'08');cy=plainFlow(state.keywords[i]||'未命名',x+24,cy+27,widths-48,34,state.accent,{lineHeight:1.45});line(x+24,cy+12,widths-48,state.accent+'50');cy+=40;const entries=state.keywordEntries[i].filter(hasContent);if(!entries.length){cy+=40;}entries.forEach((entry,j)=>{cy=drawEntry(entry,x+16,cy,widths-32);if(j<entries.length-1){if(state.separator!=='notes')line(x+24,cy+12,widths-48,state.accent+'50',state.separator==='dashed');cy+=25;}});cy=Math.max(cy+30,y+250);commands[border].h=cy-y;bottoms.push({bottom:cy,border});}const bottom=Math.max(...bottoms.map(x=>x.bottom));bottoms.forEach(x=>commands[x.border].h=bottom-y);y=bottom+gap;}return y+30;}
 function buildLayout(){commands=[];let y=header();y=MODES[state.mode].layout(y);pageHeight=Math.ceil(y+30);return {width:W,height:pageHeight};}
 function paint(ctx,offset,height,scale=1){ctx.scale(scale,scale);ctx.fillStyle=state.paper;ctx.fillRect(0,0,W,height);ctx.translate(0,-offset);if(state.texture){ctx.save();if(state.theme==='notes'){ctx.strokeStyle=state.accent+'0d';ctx.lineWidth=.6;for(let x=0;x<W;x+=24){ctx.beginPath();ctx.moveTo(x,offset);ctx.lineTo(x,offset+height);ctx.stroke();}for(let y=Math.floor(offset/24)*24;y<offset+height;y+=24){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}}else if(state.theme==='book'){ctx.fillStyle=state.ink+'0b';// Deterministic grain; coordinates remain identical across slice boundaries.
@@ -100,13 +101,24 @@ function renderPreview(){if(state.font==='huiwen'&&!huiwenReady){if(!huiwenFaile
 function canvasBlob(canvas){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('浏览器无法生成图片，请降低清晰度。')),'image/png'));}
 // Export whole semantic sections instead of slicing through text at fixed pixel offsets.
 function exportPlan(byMonth){
+ const selected=Array.isArray(byMonth)?[...new Set(byMonth)].filter(i=>Number.isInteger(i)&&i>=0&&i<12).sort((a,b)=>a-b):null;
+ if(selected&&state.mode!=='monthly')throw Error('自选月份导出仅适用于按月总结。');
+ if(selected&&!selected.length)throw Error('请至少选择一个月份。');
  const preferred=Number(state.quality);
  buildLayout();
  const tooLong=pageHeight*preferred>16000||W*pageHeight*preferred*preferred>24000000;
  const automatic=!byMonth&&tooLong&&state.mode==='monthly';
  const grouped=state.mode==='monthly'&&(byMonth||automatic);
  const pages=[];
- if(grouped){
+ if(selected){
+  const visible=selected.filter(i=>!state.hideEmpty||state.monthly[i].some(hasContent));
+  if(!visible.length)throw Error('所选月份均为空，请填写内容或关闭“隐藏空白月份”。');
+  commands=[];
+  const height=Math.ceil(layoutMonthly(header(),visible)+30);
+  const consecutive=visible.every((n,i)=>i===0||n===visible[i-1]+1);
+  const label=consecutive&&visible.length>1?`${visible[0]+1}-${visible[visible.length-1]+1}月`:visible.map(i=>i+1).join('、')+'月';
+  pages.push({label,height,commands:[...commands]});
+ }else if(grouped){
   state.monthly.forEach((entries,i)=>{
    if(state.hideEmpty&&!entries.some(hasContent))return;
    commands=[];
@@ -132,7 +144,7 @@ async function exportImages(byMonth){
  const editors=[...document.querySelectorAll('[contenteditable=true]')];
  editors.forEach(e=>e.contentEditable='false');
  $('export-status').textContent='正在排版，请稍候…';
- exportURLs.forEach(URL.revokeObjectURL);exportURLs=[];$('downloads').replaceChildren();
+ if(!Array.isArray(byMonth)){exportURLs.forEach(URL.revokeObjectURL);exportURLs=[];$('downloads').replaceChildren();}
  try{
   await ensureSelectedFont();clearTimeout(drawTimer);
   const plan=exportPlan(byMonth);
@@ -162,7 +174,7 @@ async function exportImages(byMonth){
   }
   $('export-status').textContent=(plan.automatic?'整张长图超出尺寸限制，已自动按月份分图。':'')+
    `已生成 ${plan.pages.length} 张 PNG，内容完整保留，不按固定比例裁切。`+
-   (reduced?'部分图片过长，已等比例降低分辨率。':'')+'请逐张保存。';
+   (reduced?'部分图片过长，已等比例降低分辨率；可减少每张图的月份以提高文字清晰度。':'')+'请逐张保存。';
  }catch(err){$('export-status').textContent=err.message;}
  finally{
   buildLayout();
@@ -170,6 +182,22 @@ async function exportImages(byMonth){
   editors.forEach(e=>e.contentEditable='true');
  }
 }
+function renderExportMonths(){
+ $('export-month-card').hidden=state.mode!=='monthly';
+ $('export-month-picker').replaceChildren(...MONTHS.map((name,i)=>{
+  const label=document.createElement('label');label.className='check';
+  const input=document.createElement('input');input.type='checkbox';input.checked=exportMonths.has(i);
+  input.onchange=()=>{if(input.checked)exportMonths.add(i);else exportMonths.delete(i);$('export-selected').disabled=!exportMonths.size;};
+  label.append(input,document.createTextNode(name));return label;
+ }));
+ $('export-selected').disabled=!exportMonths.size;
+}
+document.querySelectorAll('[data-export-months]').forEach(button=>button.onclick=()=>{
+ const type=button.dataset.exportMonths;
+ exportMonths=new Set(type==='first'?[0,1,2,3,4,5]:type==='second'?[6,7,8,9,10,11]:type==='all'?Array.from({length:12},(_,i)=>i):[]);
+ renderExportMonths();
+});
+$('export-selected').onclick=()=>exportImages([...exportMonths]);
 $('export-long').onclick=()=>exportImages(false);$('export-slices').onclick=()=>exportImages(true);
 window.addEventListener('pagehide',()=>{clearTimeout(saveTimer);save();});setupControls();renderEditor();renderPreview();
 
